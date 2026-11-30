@@ -12,6 +12,8 @@ module core_tb;
     localparam integer STREAM_DEPTH = 16;
     // SKIP_ZERO: L1 holds only nonzero input words plus an occupancy bitmap.
     localparam integer BITMAP_BASE = WEIGHT_BASE - 64, BITMAP_WORDS = (NIJ + 31) / 32;
+    // VALID_WINDOW: issue only valid-window words, zero or not. SKIP_ZERO implies it.
+    localparam integer WINDOWED = VALID_WINDOW || SKIP_ZERO;
 
     reg clk = 0;
     always #5 clk = ~clk;
@@ -181,8 +183,8 @@ module core_tb;
     endfunction
 
     function integer psum_address(input integer kernel_index, input integer p);
-        psum_address = SKIP_ZERO ? kernel_index*NOUT + p
-                                 : kernel_index*NIJ + window_pos(kernel_index, p);
+        psum_address = WINDOWED ? kernel_index*NOUT + p
+                                : kernel_index*NIJ + window_pos(kernel_index, p);
     endfunction
 
     task xmem_to_l0(input integer base, input integer count, input integer listed);
@@ -281,13 +283,13 @@ module core_tb;
         end
     endtask
 
-    // Baseline: issue all NIJ padded words. SKIP_ZERO: issue only the nonzero words
-    // inside the valid output window of this kernel position.
+    // Baseline: issue all NIJ padded words. VALID_WINDOW: issue the words inside the
+    // valid output window of this kernel position. SKIP_ZERO: only the nonzero ones.
     task plan_kernel(input integer kernel_index);
         integer t, p, pos;
         begin
             issue_count = 0;
-            if (!SKIP_ZERO) begin
+            if (!WINDOWED) begin
                 for (t=0; t<NIJ; t=t+1) begin
                     issue_addr[t] = t;
                     issue_dst[t] = kernel_index*NIJ+t;
@@ -297,9 +299,9 @@ module core_tb;
             end else begin
                 for (p=0; p<NOUT; p=p+1) begin
                     pos = window_pos(kernel_index, p);
-                    present[kernel_index*NOUT+p] = occupancy[pos];
-                    if (occupancy[pos]) begin
-                        issue_addr[issue_count] = compact_index[pos];
+                    present[kernel_index*NOUT+p] = !SKIP_ZERO || occupancy[pos];
+                    if (present[kernel_index*NOUT+p]) begin
+                        issue_addr[issue_count] = SKIP_ZERO ? compact_index[pos] : pos;
                         issue_dst[issue_count] = kernel_index*NOUT+p;
                         issue_ref[issue_count] = kernel_index*NIJ+pos;
                         issue_count = issue_count+1;
@@ -556,7 +558,7 @@ module core_tb;
             $display("");
         end
         // run.py recomputes issued_words from the input data, which closes the loop.
-        if (checked_words != checks_expected || (!SKIP_ZERO && checks_expected != REPEATS*(NK*NIJ+4*NOUT)))
+        if (checked_words != checks_expected || (!WINDOWED && checks_expected != REPEATS*(NK*NIJ+4*NOUT)))
             $fatal(1, "incomplete verification: %0d word checks", checked_words);
         $display("PASS checks: %0d word comparisons / %0d scalar comparisons", checked_words, checked_words*COLS);
         $display("PASS Step3: seven stages, signed/ReLU SRAM writeback, %0d jobs, total_cycles=%0d",

@@ -1,6 +1,6 @@
 # Step 6 — alpha: sparsity-aware streaming dataflow
 
-**On the trained `features.27` sample the alpha dataflow takes 990 work cycles per inference instead of 2,700 (2.73×), issues 69% fewer MAC slots and makes 51% fewer SRAM accesses, with bit-exact results in every regression case.** Mutation testing kills all 26 non-equivalent injected RTL faults; it also exposed a latent bug in the course FIFO (a write while full overwrote the oldest entry), now fixed.
+**On the trained `features.27` sample the alpha dataflow takes 990 work cycles per inference instead of 2,700 (2.73×), issues 69% fewer MAC slots and makes 51% fewer SRAM accesses, with bit-exact results in every regression case. At identical Quartus settings its corelet uses 45% fewer logic elements and an estimated 3.42× less energy per inference.** Mutation testing kills all 26 non-equivalent injected RTL faults; it also exposed a latent bug in the course FIFO (a write while full overwrote the oldest entry), now fixed.
 
 ## Motivation
 
@@ -11,17 +11,18 @@ Per inference the baseline occupies 20,736 MAC slots (9 kernel positions × 36 p
 
 ## Design
 
-All switches are optional; the default build and the Step 3/4 flow are unchanged. The controller is the testbench, as in the course template.
+All switches are optional; the default build and the Step 3/4 flow are unchanged.
 
-| Switch | Change | RTL impact |
+| Switch | Change | Kind |
 |---|---|---|
-| `--pipeline-l0` | SRAM reads overlap L0 writes, one word per cycle | none |
-| `--stream-ofifo` | psums leave a 16-word OFIFO while the PEs run (`STREAM_OFIFO=1`); peak occupancy is 8 words | OFIFO 8,192 → 2,048 data bits |
-| `--skip-zero` | L1 stores only nonzero words plus a 36-bit occupancy bitmap. The controller reads the bitmap back from L1 and issues, per kernel position, only the nonzero words of its valid output window. Psums go to a compact (kernel, output) map, the SFU reads only the psums that exist, and a kernel position whose window is all zero is skipped, weight load included. | `xmem_read_data` port on `core`; corelet unchanged |
-| `--pipeline-sfu` | the next psum read overlaps the current SFU add; ReLU follows the stored sum without a reload. Both write-backs remain. | none |
-| `--operand-isolation` | the PE keeps the last nonzero activation at the multiplier and bypasses the product for zeros | `mac_tile` variant under `ifdef`; not adopted |
+| `--pipeline-l0` | SRAM reads overlap L0 writes, one word per cycle | schedule |
+| `--stream-ofifo` | psums leave a 16-word OFIFO while the PEs run (`STREAM_OFIFO=1`); peak occupancy is 8 words | **corelet hardware**: OFIFO 8,192 → 2,048 data bits |
+| `--valid-window` | each kernel position issues only the words of its valid output window, and psums go to a compact (kernel, output) map | schedule |
+| `--skip-zero` | adds zero-word skipping to `--valid-window`: L1 stores only nonzero words plus a 36-bit occupancy bitmap, which the controller reads back to issue only nonzero window words. The SFU reads only the psums that exist, and a kernel position whose window is all zero is skipped, weight load included. | schedule and L1 layout; `xmem_read_data` port on `core` |
+| `--pipeline-sfu` | the next psum read overlaps the current SFU add; ReLU follows the stored sum without a reload. Both write-backs remain. | schedule |
+| `--operand-isolation` | the PE keeps the last nonzero activation at the multiplier and bypasses the product for zeros | PE variant under `ifdef`; not adopted |
 
-In a full network the previous layer's ReLU write-back can emit the bitmap with one OR reduction per word. A hardware controller needs a prefix count over the bitmap to form compact L1 addresses.
+Only `--stream-ofifo` changes the corelet hardware, and Step 5 measures it. The other switches change the controller's schedule and the L1 data layout. In the course flow the testbench is the controller, so their hardware cost is not in the Step 5 fit: a bitmap generator (one OR reduction per word, which the previous layer's ReLU write-back could provide), a prefix count over the bitmap for compact L1 addresses, and the issue sequencer.
 
 ## Results
 
@@ -30,6 +31,7 @@ In a full network the previous layer's ReLU write-back can emit the bitmap with 
 | Baseline | 2,700 | 1.00× | 20,736 | 1,020 | 1,615 | 2,121 |
 | + L0 pipelining | 2,322 | 1.16× | 20,736 | 1,020 | 1,611 | 2,121 |
 | + streaming writeback | 1,674 | 1.61× | 20,736 | 1,020 | 1,611 | 40* |
+| + valid-window scheduling | 1,314 | 2.05× | 9,216 | 660 | 1,081 | 23* |
 | + zero-word skipping | 1,122 | 2.41× | 6,400 | 512 | 893 | 17* |
 | **+ pipelined SFU (alpha)** | **990** | **2.73×** | **6,400** | **496** | **883** | 17* |
 | + operand isolation (not adopted) | 990 | 2.73× | 6,400 | 496 | 905 | 17* |
@@ -46,25 +48,34 @@ In a full network the previous layer's ReLU write-back can emit the bitmap with 
 | Baseline | 108 | 378 | 648 | 486 | 648 | 432 |
 | + L0 pipelining | 108 | 315 | 333 | 486 | 648 | 432 |
 | + streaming writeback | 108 | 315 | 333 | 486 | 0 | 432 |
+| + valid-window scheduling | 108 | 315 | 153 | 306 | 0 | 432 |
 | + zero-word skipping | 92 | 315 | 109 | 262 | 0 | 344 |
 | + pipelined SFU | 92 | 315 | 109 | 262 | 0 | 212 |
 
 </details>
 
-- **Where the cycles go.** L0 pipelining halves the fill; streaming writeback hides all 648 write-back cycles under execution; zero-word skipping cuts issued words from 324 to 100 and SFU reads from 144 to 100; the pipelined SFU removes the ReLU reload. Weight loading (315 cycles, 32% of the alpha total) is now the largest stage.
+- **Where the cycles go.** L0 pipelining halves the fill; streaming writeback hides all 648 write-back cycles under execution. Valid-window scheduling cuts the issued words from 324 to 144 for any input (360 cycles); zero-word skipping then drops the 44 padding words left in the windows (144 → 100, 192 cycles) and the SFU reads from 144 to 100; the pipelined SFU removes the ReLU reload. Weight loading (315 cycles, 32% of the alpha total) is now the largest stage.
 - **Synthetic sparsity** (`sparse_words`: 6×6 input, 50% zero words, 70% zero lanes): 4,528 → 1,272 cycles (3.56×); issued words 576 → 146; SRAM accesses 1,792 → 678.
 - **All-zero input** (`zero_input`): 2,700 → 172 cycles. All nine kernel passes are skipped; the zero outputs are still written back and checked.
-- **Other images.** Every interior word of the Step 1 sample has a nonzero channel, so word skipping removes only padding here and 990 cycles is the worst case for this layer shape; the dense `signed_limits` input also takes 990. Any other image therefore needs at most 990 cycles (at least 2.73×), and fewer when whole pixels are zero.
+- **Other images.** Every interior word of the Step 1 sample has a nonzero channel, so zero-word skipping removes only padding here and 990 cycles is the worst case for this layer shape; the dense `signed_limits` input also takes 990. Any other image therefore needs at most 990 cycles (at least 2.73×), and fewer when whole pixels are zero.
 - **What remains.** The alpha keeps all 1,559 useful products in 6,400 issued slots (24%). The other slots hold zero lanes inside nonzero words, which word-level skipping cannot remove.
 - **Accounting.** Work cycles are the testbench-controller cycles of stages 1–7, excluding verification readback (stage 50) and the reset interval between kernel positions. Stages 6–7 still contain a one-cycle read-back check of each written output (32 cycles in every row). SRAM accesses and toggles exclude all read-back checks.
 
 ## Energy
 
-Energy per inference is E = P·N/f. Step 5 measured P = 373.79 mW at 100 MHz with vectorless activity (core dynamic 211.54 mW, static 119.73 mW, I/O 42.52 mW), so the baseline costs 10.09 µJ.
+Step 5 fitted both corelets with Quartus 19.1 at identical settings (Cyclone IV GX, 100 MHz, 20% input toggle rate, vectorless). Energy per inference is E = P·N/f with N from the table above.
 
-- **Alpha estimate (conditional).** If the alpha corelet drew the baseline's 373.79 mW, an inference would cost 3.70 µJ (2.73× less). This is not a bound: the alpha changes the output FIFO (2,048 instead of 8,192 data bits; the 8,192 are about two thirds of the 12,098 registers in the baseline fit) and the switching per cycle. Frequency, resources and power are compared once both versions are fitted with the same settings; until then the evidence is cycles and SRAM accesses.
-- **Activity.** SRAM accesses fall 51% (1,020 → 496; psum SRAM writes 356 → 132). Corelet bit toggles outside the OFIFO fall 45% (1.61 M → 0.88 M); these blocks use identical RTL in every row. Both are simulation counts, a first-order proxy for dynamic energy; Power Analyzer turns them into power once it is given a gate-level VCD (pending).
-- **OFIFO toggles are not comparable across implementations.** The course OFIFO is a register file per lane with a 64:1 multiplexer tree that switches on every pointer increment: 2.12 M toggles, 57% of all baseline corelet toggles. The streaming FIFO is written behaviourally, so its storage does not appear in the VCD and its count is understated. The Quartus fit is the fair comparison.
+| Corelet (Step 5) | Baseline | Alpha | Change |
+|---|---:|---:|---:|
+| Fmax, Slow 1200mV 100C | 111.82 MHz | 110.36 MHz | −1.3% |
+| Logic elements | 17,178 | 9,466 | −44.9% |
+| Registers | 12,098 | 5,886 | −51.3% |
+| Total power (core dynamic) | 395.47 mW (218.67) | 315.22 mW (138.55) | −20.3% (−36.6%) |
+| Energy per inference | 10.68 µJ | 3.12 µJ | 3.42× less |
+
+- **What the estimate covers.** The vectorless analysis assumes the same toggle rate on every node of both designs. It captures what scales with cycles and registers (clock tree, register cells, static power) but not the lower data activity of the alpha. It covers the corelet only: SRAM energy (accesses −51%) and the skip-zero controller are outside it. Both fits meet 100 MHz; the critical path is the same MAC chain into an output FIFO register.
+- **Activity.** SRAM accesses fall 51% (1,020 → 496; psum SRAM writes 356 → 132). Corelet bit toggles outside the OFIFO fall 45% (1.61 M → 0.88 M); these blocks use identical RTL in every row. Both are simulation counts, a first-order proxy for dynamic energy; a gate-level VCD would let Power Analyzer use them.
+- **OFIFO toggles are not comparable across implementations.** The course OFIFO is a register file per lane with a 64:1 multiplexer tree that switches on every pointer increment: 2.12 M toggles, 57% of all baseline corelet toggles. The streaming FIFO is written behaviourally, so its storage does not appear in the VCD. The fit above is the fair comparison: 6,212 fewer registers.
 - **Operand isolation is not adopted.** Holding the last nonzero activation at the multiplier removes 20% of multiplier-input toggles but adds 4.4% to the array's toggles through the extra registers and output multiplexer (+2.6% overall), and the extra registers also add clock load. It would pay off only if each multiplier-input flip caused about 12 internal flips, which we do not expect from a 4-bit multiplier; a gate-level run can settle it.
 
 ## Verification
@@ -81,11 +92,10 @@ Round 2 adds a directed FIFO/L0/OFIFO unit test (`Step3/fifo_tb.v`), which runs 
 
 ## Pending items
 
-| Item | Owner | Detail |
-|---|---|---|
-| Quartus fits | Step 5 | Refit the baseline with the current sources (FIFO fix) and fit a `STREAM_OFIFO=1` revision; report LEs, registers, Fmax and power at the same settings |
-| Gate-level activity power | Step 5 | EDA Netlist Writer → `corelet.vo`; simulate it under `core_tb` in ModelSim–Intel FPGA with the Cyclone IV atom libraries, dump `core_tb.dut.datapath` to a VCD and load it in Power Analyzer, for the baseline and the alpha |
-| More real samples | Step 1 environment | `train.py --evaluate ... --sample-index N` exports a sample; `python Step6/samples.py runs/sample_*/vectors` runs both modes on each |
+| Item | Detail |
+|---|---|
+| More real samples | `train.py --evaluate ... --sample-index N` exports a sample (PyTorch and CIFAR-10); `python Step6/samples.py runs/sample_*/vectors` runs both modes on each and reports the speedup range |
+| Gate-level activity power (optional) | EDA Netlist Writer → `corelet.vo`; simulate it under `core_tb` in ModelSim–Intel FPGA with the Cyclone IV atom libraries, dump `core_tb.dut.datapath` to a VCD and load it in Power Analyzer, for the baseline and the alpha |
 
 ## Reproduce
 

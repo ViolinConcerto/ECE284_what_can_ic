@@ -22,6 +22,7 @@ LADDER = [  # label, cumulative Step3 flags
     ("Baseline", []),
     ("+ L0 pipelining", ["--pipeline-l0"]),
     ("+ streaming writeback", ["--pipeline-l0", "--stream-ofifo"]),
+    ("+ valid-window scheduling", ["--pipeline-l0", "--stream-ofifo", "--valid-window"]),
     ("+ zero-word skipping", ["--pipeline-l0", "--stream-ofifo", "--skip-zero"]),
     ("+ pipelined SFU", ["--pipeline-l0", "--stream-ofifo", "--skip-zero", "--pipeline-sfu"]),
     ("+ operand isolation", ["--pipeline-l0", "--stream-ofifo", "--skip-zero", "--pipeline-sfu",
@@ -98,7 +99,7 @@ def plot(results: list[dict], path: Path) -> None:
     ink, quiet, grid, neutral = "#191919", "#666666", "#e5e5e5", "#5f6b7a"
     colors = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]
     rows = [r for r in results if r["label"] != "+ operand isolation"][::-1]
-    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 3.6), gridspec_kw=dict(width_ratios=[1.6, 1]))
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.0), gridspec_kw=dict(width_ratios=[1.6, 1]))
     base, labeled = results[0]["work_cycles"], set()
     for y, r in enumerate(rows):
         x = 0

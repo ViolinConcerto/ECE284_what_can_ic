@@ -1,5 +1,5 @@
 {
-  "date_utc": "2026-11-28T02:15:51+00:00",
+  "date_utc": "2026-11-30T00:56:31+00:00",
   "simulator": "iverilog",
   "modes": {
     "baseline": [],
@@ -42,7 +42,7 @@
       "killed": true,
       "baseline": "killed",
       "alpha": "killed",
-      "evidence": "FATAL: Step3/core_tb.v:221: X/Z in comparison stage=5 address=0",
+      "evidence": "FATAL: Step3/core_tb.v:223: X/Z in comparison stage=5 address=0",
       "equivalent": ""
     },
     {
@@ -72,7 +72,7 @@
       "killed": true,
       "baseline": "killed",
       "alpha": "killed",
-      "evidence": "FATAL: Step3/core_tb.v:355: missing OFIFO word 1, kernel 0",
+      "evidence": "FATAL: Step3/core_tb.v:357: missing OFIFO word 1, kernel 0",
       "equivalent": ""
     },
     {
@@ -112,7 +112,7 @@
       "killed": true,
       "baseline": "killed",
       "alpha": "killed",
-      "evidence": "FATAL: Step3/core_tb.v:221: X/Z in comparison stage=5 address=0",
+      "evidence": "FATAL: Step3/core_tb.v:223: X/Z in comparison stage=5 address=0",
       "equivalent": ""
     },
     {

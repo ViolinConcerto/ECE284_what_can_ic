@@ -32,7 +32,8 @@ The default command above is the baseline required by Steps 3–4. Each switch b
 |---|---|---|
 | `--pipeline-l0` | SRAM reads overlap L0 writes (one word per cycle) | 3 |
 | `--stream-ofifo` | 16-word OFIFO; psums are written to SRAM while the PEs run (`STREAM_OFIFO=1`) | 45 |
-| `--skip-zero` | L1 holds only nonzero words plus an occupancy bitmap; each kernel position issues only the nonzero words of its valid output window | 1–7 |
+| `--valid-window` | each kernel position issues only the words of its valid output window | 3–7 |
+| `--skip-zero` | L1 holds only nonzero words plus an occupancy bitmap; adds zero-word skipping to `--valid-window` | 1–7 |
 | `--pipeline-sfu` | psum reads overlap SFU accumulation; ReLU follows the stored sum without reloading it | 67 |
 | `--operand-isolation` | `OPERAND_ISOLATION` PE variant, evaluated and not adopted | — |
 

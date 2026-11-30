@@ -134,6 +134,53 @@
     }
   },
   {
+    "label": "+ valid-window scheduling",
+    "flags": [
+      "--pipeline-l0",
+      "--stream-ofifo",
+      "--valid-window"
+    ],
+    "work_cycles": 1314,
+    "stage_cycles": {
+      "L1 load": 108,
+      "Weight load": 315,
+      "L0 fill": 153,
+      "PE execute": 306,
+      "Psum writeback": 0,
+      "SFU accumulate + ReLU": 432
+    },
+    "issued_words": 144,
+    "mac_slots": 9216,
+    "sfu_reads": 144,
+    "sram": {
+      "l1_reads": 216,
+      "l1_writes": 108,
+      "psum_reads": 160,
+      "psum_writes": 176
+    },
+    "sram_accesses": 660,
+    "toggles": {
+      "corelet": 1104352,
+      "other": 44626,
+      "ofifo": 23262,
+      "array": 627727,
+      "l0": 385088,
+      "sfu": 23649,
+      "multiplier_inputs": 10327,
+      "like_for_like": 1081090
+    },
+    "regression": {
+      "team_handoff": 1314,
+      "signed_limits": 1314,
+      "rectangle": 1268,
+      "kernel1": 188,
+      "fifo_capacity": 2242,
+      "single_word": 76,
+      "sparse_words": 2242,
+      "zero_input": 1314
+    }
+  },
+  {
     "label": "+ zero-word skipping",
     "flags": [
       "--pipeline-l0",
