@@ -104,8 +104,8 @@ def integer_reference(cfg: dict, inputs: list[int], weights: list[int]):
             [pack([max(0, value) for value in row], 16) for row in sums])
 
 
-MODES = (("pipeline_l0", "l0"), ("stream_ofifo", "stream"), ("skip_zero", "skip"),
-         ("pipeline_sfu", "sfu"), ("operand_isolation", "iso"))
+MODES = (("pipeline_l0", "l0"), ("stream_ofifo", "stream"), ("valid_window", "win"),
+         ("skip_zero", "skip"), ("pipeline_sfu", "sfu"), ("operand_isolation", "iso"))
 
 
 def build_directory(args) -> Path:
@@ -121,7 +121,8 @@ def window_positions(cfg: dict) -> list[list[int]]:
             for ky in range(k) for kx in range(k)]
 
 
-def expected_stats(cfg: dict, inputs: list[int], skip_zero: bool, pipeline_sfu: bool) -> dict:
+def expected_stats(cfg: dict, inputs: list[int], skip_zero: bool, pipeline_sfu: bool,
+                   valid_window: bool = False) -> dict:
     """Independent model of one job: issued words, SFU reads, skipped kernel passes and the
     SRAM accesses of the work stages (verification read-backs excluded)."""
     windows = window_positions(cfg)
@@ -129,6 +130,8 @@ def expected_stats(cfg: dict, inputs: list[int], skip_zero: bool, pipeline_sfu: 
     if skip_zero:  # nonzero words of each valid window; L1 also holds the occupancy bitmap
         issued = [sum(1 for pos in window if inputs[pos]) for window in windows]
         stored, bitmap, sfu = sum(1 for word in inputs if word), -(-nij // 32), sum(issued)
+    elif valid_window:  # every word of each valid window, zero or not
+        issued, stored, bitmap, sfu = [len(window) for window in windows], nij, 0, nk * nout
     else:
         issued, stored, bitmap, sfu = [nij] * nk, nij, 0, nk * nout
     executed = sum(1 for n in issued if n)
@@ -160,7 +163,8 @@ def prepare(case: Path, args) -> tuple[dict, Path]:
     (build / "case_config.vh").write_text(
         "".join(f"localparam integer {key} = {value};\n" for key, value in params.items()), encoding="ascii")
     (build / "case.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    cfg["expected_stats"] = expected_stats(cfg, inputs, args.skip_zero, args.pipeline_sfu)
+    cfg["expected_stats"] = expected_stats(cfg, inputs, args.skip_zero, args.pipeline_sfu,
+                                           args.valid_window)
     return cfg, build
 
 
@@ -313,6 +317,7 @@ def main() -> int:
     parser.add_argument("--regress", action="store_true", help="also check signed limits, shapes and FIFO capacity")
     parser.add_argument("--pipeline-l0", action="store_true", help="overlap SRAM reads with L0 writes")
     parser.add_argument("--stream-ofifo", action="store_true", help="write partial sums during PE execution using a 16-word OFIFO")
+    parser.add_argument("--valid-window", action="store_true", help="issue only the words of each kernel's valid window (implied by --skip-zero)")
     parser.add_argument("--skip-zero", action="store_true", help="issue only nonzero words of each kernel's valid window")
     parser.add_argument("--pipeline-sfu", action="store_true", help="overlap psum reads with SFU accumulation; ReLU without reload")
     parser.add_argument("--operand-isolation", action="store_true", help="compile PEs with OPERAND_ISOLATION")
