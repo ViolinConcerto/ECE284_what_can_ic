@@ -13,4 +13,4 @@ The poster numbers come from these result files, which also give the commands to
 | Alpha: work cycles, SRAM accesses, toggles | [Step 6](../Step6/RESULTS.md) |
 | FPGA: alpha vs. baseline corelet | [Step 5](../Step5/RESULTS.md) |
 | Regression and mutation testing | [Step 6](../Step6/RESULTS.md#verification), [Step 4](../Step4/results/verification.json) |
-| Temporal differential processing | [Part 2](../Part2/README.md) |
+| Temporal differential processing | [Part 2 results](../Part2/results/RESULTS.md) |

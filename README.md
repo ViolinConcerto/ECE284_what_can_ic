@@ -12,7 +12,7 @@ Team What Can IC: Zuoming Niu, Chaojie Ren, Haifan Zhao, Linglin Shuai, Yuxin Xi
 | Part 1, Step 4 — verification | [Step 4 procedure](Step3/HANDOFF.md#step-4) |
 | Part 1, Step 5 — FPGA mapping | [Quartus project](Step5/README.md) |
 | Part 1, Step 6 — alpha: sparsity-aware streaming dataflow | [Results and reproduction](Step6/RESULTS.md) |
-| Part 2 — differential video | [Video RTL and testbench](Part2/README.md) |
+| Part 2 — differential video | [Video RTL and testbench](Part2/README.md), [results](Part2/results/RESULTS.md) |
 | Part 3 — poster and progress report | [Poster](Part3/ECE284_Poster_Print_36x27.pdf), [progress report](Part3/ECE284_Progress_Report.pdf) |
 
 ## Step 1: W4A4 VGG16

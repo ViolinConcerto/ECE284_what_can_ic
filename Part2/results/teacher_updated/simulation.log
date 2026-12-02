@@ -1,0 +1,3 @@
+PASS method=0 kernel_passes=72 tile_executions=288 outputs=8192
+PASS method=1 kernel_passes=45 tile_executions=180 outputs=8192
+PASS VIDEO: both methods, exact raw SRAM outputs, resident weights
