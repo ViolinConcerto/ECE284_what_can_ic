@@ -777,5 +777,5 @@
       "cycles": "90"
     }
   ],
-  "golden_source": "/Users/linglinshuai/Documents/ChatGPT/ECE284/project_step5/Step3/build/generated_cases/rectangle/psum.txt"
+  "golden_source": "Step3/build/generated_cases/rectangle/psum.txt"
 }
