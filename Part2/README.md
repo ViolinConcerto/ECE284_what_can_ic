@@ -1,26 +1,28 @@
-# Video differential processing
+# Part 2: differential video processing
 
-从仓库根目录运行：
+Run from the repository root:
 
 ```powershell
 python Part2/run_video.py --regress --waves
 ```
 
-`python Part2/run_video.py --prepare-only` 只准备数据。把从 [Canvas](https://canvas.ucsd.edu/courses/79115/assignments/1200550) 下载的新版 `X0.txt` 至 `X3.txt` 放在仓库根目录的 `differential_input_batch_updated/`。配置见 `cases/teacher.json`。
+`python Part2/run_video.py --prepare-only` only prepares the data. Put the updated `X0.txt`–`X3.txt` from [Canvas](https://canvas.ucsd.edu/courses/79115/assignments/1200550) in `differential_input_batch_updated/` at the repository root; the configuration is in `cases/teacher.json`.
 
-输入采用老师 11 月 23 日更新的 unsigned 四帧；旧负数数据会被拒绝。W 明确选择同学 Part1 的训练权重。所有输出都是 **ReLU 前的原始整数卷积**，不乘模型 scale。
+The inputs are the four unsigned frames of the 2026-11-23 course update; the earlier signed data is rejected. W is the trained Part 1 weight set (layer `features[27]`). Every output is the **raw integer convolution before ReLU**, without the model scale.
 
-| 文件 | 作用 |
+Results: [results/RESULTS.md](results/RESULTS.md) (per-frame error, ΔXi range, passes and work cycles).
+
+| File | Role |
 |---|---|
-| `run_video.py` | 读取 CHW 帧，准备 unsigned nibbles / signed deltas，独立计算 golden，编译仿真，验证 SRAM 导出结果 |
-| `cases/teacher.json` | 尺寸、路径、W 来源与 chunk 大小 |
-| `tb/video_tb.v` | 控制 SRAM、L0、PE、OFIFO、SFU；实际执行与重建在 RTL 中完成 |
-| `rtl/` | Part1 数据通路的扩展版，支持符号模式、保留权重的清流水，以及 32-bit 部分和 |
-| `tests/rtl_units_tb.v` | MAC、PE 权重保持、SFU 测试 |
-| `tests/test_vectors.py` | 独立整数、打包和非法输入检查 |
+| `run_video.py` | Reads the CHW frames, prepares unsigned nibbles and signed deltas, computes the golden independently, compiles and runs the simulation, and checks the SRAM dumps |
+| `cases/teacher.json` | Dimensions, paths, W source and chunk size |
+| `tb/video_tb.v` | Drives SRAM, L0, PEs, OFIFO and SFU; execution and reconstruction happen in the RTL |
+| `rtl/` | Extended Part 1 datapath: signed/unsigned mode, a pipeline flush that keeps the weights, and 32-bit partial sums |
+| `tests/rtl_units_tb.v` | MAC, PE weight-hold and SFU unit tests |
+| `tests/test_vectors.py` | Independent integer, packing and invalid-input checks |
 
-`build/teacher_updated/summary.json` 包含逐帧误差、输入统计、周期、权重加载记录和源码哈希。`conventional_frame0..3.txt` / `differential_frame0..3.txt` 是实际 SRAM 输出。`cycles.csv` 中 stage 90 是额外检查开销，不计入工作周期。`video_tb.vcd` 可按 method、kernel_index、pass_index、phase 定位计算。
+`build/teacher_updated/summary.json` holds the per-frame error, input statistics, cycles, weight-load log and source hashes. `conventional_frame0..3.txt` and `differential_frame0..3.txt` are the actual SRAM outputs. Stage 90 in `cycles.csv` is checking overhead and is not counted in the work cycles. `video_tb.vcd` can be navigated by method, `kernel_index`, `pass_index` and `phase`.
 
-每个 kernel 位置加载一次 W，常规方法随后运行八个 pass，差分方法运行五个；同一位置的 W 跨全部 pass 和空间 chunk 保留。3×3 卷积共有九个位置，不能把整层的阵列执行次数说成五次。
+W is loaded once per kernel position. The conventional method then runs eight passes and the differential method five, and the weights stay in the PEs across all passes and spatial chunks. A 3×3 convolution has nine kernel positions, so the layer takes 72 conventional and 45 differential passes, not 8 and 5.
 
-完整讲解见 [walkthrough.md](walkthrough.md)，周期对比见 [对比图](results/cycle_comparison.png)。时序和功耗工作见 [Step 5](../Step5/README.md)。
+Walkthrough (in Chinese): [walkthrough.md](walkthrough.md). Cycle comparison: [figure](results/cycle_comparison.png). Timing and power: [Step 5](../Step5/README.md).
